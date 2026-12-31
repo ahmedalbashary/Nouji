@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Negative lens</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;color:#fff;font:17px/1.5 system-ui,sans-serif;overflow:hidden}
+video,#shot{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+video.neg{filter:invert(1)}
+video.front{transform:scaleX(-1)}
+#shot{object-fit:contain;background:#000;z-index:2}
+[hidden]{display:none!important}
+#start{position:fixed;inset:0;display:grid;place-content:center;gap:16px;text-align:center;padding:32px;z-index:3;background:#000}
+h1{font:400 2.4rem/1.15 Georgia,serif}
+button{font:inherit;border:1px solid #fff;border-radius:40px;padding:12px 20px;background:rgba(0,0,0,.65);color:#fff;cursor:pointer}
+button.main{background:#fff;color:#000}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:10px;padding:20px 12px calc(20px + env(safe-area-inset-bottom));z-index:4}
+#msg{max-width:32ch;margin:auto;color:#ccc}
+</style>
+</head>
+<body>
+<video id="v" class="neg" autoplay playsinline muted></video>
+<div id="start">
+  <h1>See the hidden painting</h1>
+  <p id="msg">Open the camera and point it at the artwork.</p>
+  <div><button class="main" id="go">Open camera</button></div>
+</div>
+<img id="shot" alt="Your captured photo" hidden>
+<div class="bar" id="live" hidden>
+  <button id="tog">Show normal</button>
+  <button class="main" id="snap">Take photo</button>
+  <button id="flip">Flip</button>
+</div>
+<div class="bar" id="review" hidden>
+  <button id="back">Back</button>
+  <button class="main" id="save">Save photo</button>
+</div>
+<script>
+const $=id=>document.getElementById(id), v=$('v');
+let stream, facing='environment', blob;
+async function open(){
+  try{
+    stream&&stream.getTracks().forEach(t=>t.stop());
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}}});
+    v.srcObject=stream; await v.play();
+    v.classList.toggle('front',facing==='user');
+    $('start').hidden=true; $('live').hidden=false;
+  }catch(e){
+    $('start').hidden=false; $('live').hidden=true;
+    $('msg').textContent='The camera didn’t open. Allow camera access, or open this link in Safari or Chrome instead of inside another app.';
+  }
+}
+$('go').onclick=open;
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';open()};
+$('tog').onclick=()=>{$('tog').textContent=v.classList.toggle('neg')?'Show normal':'Show negative'};
+$('snap').onclick=()=>{
+  if(!v.videoWidth)return;
+  const c=document.createElement('canvas'), x=c.getContext('2d');
+  c.width=v.videoWidth; c.height=v.videoHeight;
+  x.save();
+  if(facing==='user'){x.translate(c.width,0);x.scale(-1,1)}
+  x.drawImage(v,0,0); x.restore();
+  if(v.classList.contains('neg')){
+    x.globalCompositeOperation='difference';
+    x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
+  }
+  c.toBlob(b=>{blob=b;$('shot').src=URL.createObjectURL(b);$('shot').hidden=$('review').hidden=false;$('live').hidden=true},'image/jpeg',.92);
+};
+$('back').onclick=()=>{$('shot').hidden=$('review').hidden=true;$('live').hidden=false;v.play()};
+$('save').onclick=async()=>{
+  const file=new File([blob],'negative.jpg',{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]})}catch(e){}
+  }else{
+    const a=document.createElement('a');a.href=$('shot').src;a.download=file.name;a.click();
+  }
+};
+</script>
+</body>
+</html>
